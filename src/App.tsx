@@ -25,6 +25,11 @@ export default function App() {
     }
   }, []);
 
+  // Update document title when names change
+  useEffect(() => {
+    document.title = `${weddingData.brideName} & ${weddingData.groomName} - Our Wedding`;
+  }, [weddingData.brideName, weddingData.groomName]);
+
   const handleSaveData = (newData: WeddingData) => {
     setWeddingData(newData);
     localStorage.setItem('weddingData', JSON.stringify(newData));

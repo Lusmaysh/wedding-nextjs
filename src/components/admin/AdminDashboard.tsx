@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { WeddingData } from '../../types/wedding';
 import { Button } from '../ui/Button';
-import { Save, RotateCcw, X, Plus, Trash2 } from 'lucide-react';
+import { Save, RotateCcw, X, Plus, Trash2, Github, Loader2 } from 'lucide-react';
 
 interface AdminDashboardProps {
   data: WeddingData;
@@ -9,12 +9,31 @@ interface AdminDashboardProps {
   onClose: () => void;
 }
 
+interface GithubConfig {
+  token: string;
+  owner: string;
+  repo: string;
+  branch: string;
+}
+
 export function AdminDashboard({ data, onSave, onClose }: AdminDashboardProps) {
   const [formData, setFormData] = useState<WeddingData>(data);
   const [isDirty, setIsDirty] = useState(false);
+  const [showGithubConfig, setShowGithubConfig] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [githubConfig, setGithubConfig] = useState<GithubConfig>({
+    token: '',
+    owner: '',
+    repo: '',
+    branch: 'main'
+  });
 
   useEffect(() => {
     setFormData(data);
+    const savedConfig = localStorage.getItem('githubConfig');
+    if (savedConfig) {
+      setGithubConfig(JSON.parse(savedConfig));
+    }
   }, [data]);
 
   const handleChange = (field: keyof WeddingData, value: any) => {
@@ -53,10 +72,81 @@ export function AdminDashboard({ data, onSave, onClose }: AdminDashboardProps) {
     setIsDirty(true);
   };
 
-  const handleSave = () => {
+  const handleGithubConfigChange = (field: keyof GithubConfig, value: string) => {
+    const newConfig = { ...githubConfig, [field]: value };
+    setGithubConfig(newConfig);
+    localStorage.setItem('githubConfig', JSON.stringify(newConfig));
+  };
+
+  const saveToGithub = async () => {
+    if (!githubConfig.token || !githubConfig.owner || !githubConfig.repo) {
+      alert('Please configure GitHub settings first.');
+      setShowGithubConfig(true);
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const path = 'src/content/wedding.json';
+      const url = `https://api.github.com/repos/${githubConfig.owner}/${githubConfig.repo}/contents/${path}`;
+      
+      // 1. Get current file SHA
+      const getResponse = await fetch(url, {
+        headers: {
+          'Authorization': `Bearer ${githubConfig.token}`,
+          'Accept': 'application/vnd.github.v3+json',
+        }
+      });
+
+      if (!getResponse.ok) {
+        throw new Error('Failed to fetch file info from GitHub');
+      }
+
+      const fileData = await getResponse.json();
+      const sha = fileData.sha;
+
+      // 2. Update file
+      const content = btoa(JSON.stringify(formData, null, 2));
+      const putResponse = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${githubConfig.token}`,
+          'Accept': 'application/vnd.github.v3+json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          message: 'Update wedding content via CMS',
+          content: content,
+          sha: sha,
+          branch: githubConfig.branch || 'main'
+        })
+      });
+
+      if (!putResponse.ok) {
+        throw new Error('Failed to update file on GitHub');
+      }
+
+      alert('Successfully saved to GitHub!');
+    } catch (error) {
+      console.error('GitHub save error:', error);
+      alert('Error saving to GitHub: ' + (error instanceof Error ? error.message : String(error)));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSave = async () => {
+    // Save locally first
     onSave(formData);
     setIsDirty(false);
-    alert('Changes saved! (Note: This is a local preview. In a real app, this would update the server.)');
+
+    // If GitHub is configured, try to save there too
+    if (githubConfig.token && githubConfig.owner && githubConfig.repo) {
+      await saveToGithub();
+    } else {
+      alert('Changes saved locally! To save to GitHub, please configure the settings.');
+      setShowGithubConfig(true);
+    }
   };
 
   return (
@@ -65,21 +155,84 @@ export function AdminDashboard({ data, onSave, onClose }: AdminDashboardProps) {
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 md:mb-8 sticky top-0 bg-stone-100 py-4 z-10 border-b border-stone-200 gap-4">
           <h1 className="text-2xl md:text-3xl font-serif text-stone-800">Content Manager</h1>
           <div className="flex gap-2 w-full md:w-auto">
+            <Button 
+              variant="outline" 
+              onClick={() => setShowGithubConfig(!showGithubConfig)} 
+              className="flex-1 md:flex-none justify-center items-center gap-2 text-sm"
+            >
+              <Github className="w-4 h-4" /> {showGithubConfig ? 'Hide Config' : 'Config'}
+            </Button>
             <Button variant="outline" onClick={onClose} className="flex-1 md:flex-none justify-center items-center gap-2 text-sm">
               <X className="w-4 h-4" /> Close
             </Button>
             <Button 
               variant="primary" 
               onClick={handleSave} 
-              disabled={!isDirty}
-              className={`flex-1 md:flex-none justify-center items-center gap-2 text-sm ${!isDirty ? 'opacity-50 cursor-not-allowed' : ''}`}
+              disabled={!isDirty && !showGithubConfig}
+              className={`flex-1 md:flex-none justify-center items-center gap-2 text-sm ${(!isDirty && !showGithubConfig) ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
-              <Save className="w-4 h-4" /> Save
+              {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
             </Button>
           </div>
         </div>
 
         <div className="space-y-6 md:space-y-8 bg-white p-4 md:p-8 rounded-xl shadow-sm flex-1">
+          
+          {/* GitHub Config Section */}
+          {showGithubConfig && (
+            <section className="bg-stone-50 p-6 rounded-lg border border-stone-200 mb-8">
+              <h2 className="text-lg font-medium text-stone-700 mb-4 flex items-center gap-2">
+                <Github className="w-5 h-5" /> GitHub Configuration
+              </h2>
+              <p className="text-sm text-stone-500 mb-4">
+                Configure this to save changes directly to your GitHub repository. 
+                You'll need a Personal Access Token with 'repo' or 'contents' permissions.
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-stone-600 mb-1">Personal Access Token</label>
+                  <input
+                    type="password"
+                    value={githubConfig.token}
+                    onChange={(e) => handleGithubConfigChange('token', e.target.value)}
+                    placeholder="ghp_..."
+                    className="w-full px-4 py-2 rounded-lg border border-stone-300 focus:ring-2 focus:ring-stone-400 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-stone-600 mb-1">Repository Owner</label>
+                  <input
+                    type="text"
+                    value={githubConfig.owner}
+                    onChange={(e) => handleGithubConfigChange('owner', e.target.value)}
+                    placeholder="username"
+                    className="w-full px-4 py-2 rounded-lg border border-stone-300 focus:ring-2 focus:ring-stone-400 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-stone-600 mb-1">Repository Name</label>
+                  <input
+                    type="text"
+                    value={githubConfig.repo}
+                    onChange={(e) => handleGithubConfigChange('repo', e.target.value)}
+                    placeholder="repo-name"
+                    className="w-full px-4 py-2 rounded-lg border border-stone-300 focus:ring-2 focus:ring-stone-400 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-stone-600 mb-1">Branch</label>
+                  <input
+                    type="text"
+                    value={githubConfig.branch}
+                    onChange={(e) => handleGithubConfigChange('branch', e.target.value)}
+                    placeholder="main"
+                    className="w-full px-4 py-2 rounded-lg border border-stone-300 focus:ring-2 focus:ring-stone-400 outline-none"
+                  />
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* General Info */}
           <section>
             <h2 className="text-lg md:text-xl font-medium text-stone-700 mb-4 border-b pb-2">General Information</h2>
