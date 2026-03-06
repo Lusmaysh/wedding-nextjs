@@ -1,0 +1,27 @@
+{
+  "groomName": "James",
+  "brideName": "Sarah",
+  "weddingDate": "2026-09-24T16:00:00.000Z",
+  "venue": "Silverado Resort, Napa Valley",
+  "story": {
+    "title": "How We Met",
+    "content": "It started with a spilled coffee in a busy downtown cafe. James insisted on buying a replacement, Sarah insisted it was her fault. Three hours of conversation later, neither had finished their new drinks."
+  },
+  "schedule": [
+    {
+      "time": "4:00 PM",
+      "event": "Ceremony",
+      "description": "The Vintner's Garden"
+    },
+    {
+      "time": "5:30 PM",
+      "event": "Cocktail Hour",
+      "description": "Mansion Terrace"
+    },
+    {
+      "time": "7:00 PM",
+      "event": "Reception",
+      "description": "Grand Ballroom"
+    }
+  ]
+}
